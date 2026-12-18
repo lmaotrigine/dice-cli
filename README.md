@@ -7,7 +7,7 @@ Dragons.
 
 - Learning experience.
 - Serves as an example/showcase of
-  [`dice-rs`](https://github.com/lmaotrigine/dice-rs).
+  [`dice`](https://git.sr.ht/~lmaotrigine/dice).
 - Arbitrarily complex expressions, with execution limits.
 
 ## Usage
