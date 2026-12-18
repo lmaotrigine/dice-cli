@@ -3,7 +3,6 @@ name = "libconfig"
 version = "0.1.0"
 publish = false
 edition.workspace = true
-rust-version.workspace = true
 
 [dependencies]
 aho-corasick = "1"

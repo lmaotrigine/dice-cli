@@ -1,4 +1,5 @@
 use anyhow::Context;
+use ariadne::{ColorGenerator, Label, Report, ReportKind, Source};
 use core::{
     str::FromStr,
     sync::atomic::{AtomicBool, Ordering::Relaxed},
@@ -11,6 +12,18 @@ use std::{io::IsTerminal, rc::Rc};
 #[cfg(all(target_env = "musl", target_pointer_width = "64"))]
 #[global_allocator]
 static ALLOC: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
+fn print_parse_error<'a>(errors: &dice::ParseError<'a>, expr: &'a str) -> anyhow::Result<()> {
+    let mut colours = ColorGenerator::new();
+    let mut report =
+        Report::build(ReportKind::Error, ("input", 0..expr.len())).with_message("Unable to parse dice expression");
+    for e in errors {
+        report.add_label(
+            Label::new(("input", e.span().into_range())).with_color(colours.next()).with_message(e.reason()),
+        );
+    }
+    Ok(report.finish().eprint(("input", Source::from(expr)))?)
+}
 
 trait IteratorExt: Iterator<Item = String> {
     fn join(&mut self, sep: &str) -> String {
@@ -162,6 +175,22 @@ fn main() -> std::process::ExitCode {
     })
 }
 
+fn roll_one<F: Formatter + Clone>(
+    roller: &dice::Roller<dice::ExpressionContext, F>,
+    expr: &str,
+    adv: dice::Advantage,
+    allow_comments: bool,
+) -> anyhow::Result<Option<dice::RollResult<F>>> {
+    let tree = match roller.parse(expr, allow_comments) {
+        Ok(tree) => tree,
+        Err(e) => {
+            print_parse_error(&e, expr)?;
+            return Ok(None);
+        }
+    };
+    Ok(roller.roll_expr(tree, adv, &mut roller.default_rng()).map(Some)?)
+}
+
 fn go() -> anyhow::Result<std::process::ExitCode> {
     let args = command().get_matches();
     let roller = dice::Roller::builder();
@@ -195,13 +224,15 @@ fn go() -> anyhow::Result<std::process::ExitCode> {
         let expr = if let Some(config) = &config { config.to_replacer()?.replace(&expr) } else { expr };
         if std::io::stdout().is_terminal() {
             let roller = roller.formatter(Rc::new(AnsiFormatter::new())).build();
-            let tree = roller.parse(&expr, allow_comments).map_err(|e| anyhow::anyhow!(e.to_string()))?;
-            let res = roller.roll_expr_with_default_rng(tree, adv)?;
+            let Some(res) = roll_one(&roller, &expr, adv, allow_comments)? else {
+                return Ok(std::process::ExitCode::FAILURE);
+            };
             println!("{res}");
         } else {
             let roller = roller.formatter(Rc::new(dice::MarkdownFormatter::new())).build();
-            let tree = roller.parse(&expr, allow_comments).map_err(|e| anyhow::anyhow!(e.to_string()))?;
-            let res = roller.roll_expr_with_default_rng(tree, adv)?;
+            let Some(res) = roll_one(&roller, &expr, adv, allow_comments)? else {
+                return Ok(std::process::ExitCode::FAILURE);
+            };
             println!("{res}");
         }
         Ok(std::process::ExitCode::SUCCESS)
@@ -313,7 +344,16 @@ fn repl(
                 } else {
                     dice::Advantage::None
                 };
-                let roll = roller.roll_with_advantage(&expr, adv).map_or_else(|e| e.to_string(), |r| r.to_string());
+                let tree = match roller.parse(&expr, true) {
+                    Ok(tree) => tree,
+                    Err(e) => {
+                        let _ = print_parse_error(&e, &expr);
+                        continue;
+                    }
+                };
+                let roll = roller
+                    .roll_expr(tree, adv, &mut roller.default_rng())
+                    .map_or_else(|e| e.to_string(), |r| r.to_string());
                 println!("{roll}");
             }
             Err(rustyline::error::ReadlineError::Interrupted) => std::process::exit(1),

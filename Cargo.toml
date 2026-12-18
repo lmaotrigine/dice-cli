@@ -3,7 +3,6 @@ name = "dice-cli"
 description = "A command-line dice roller"
 version = "0.1.0-a"
 edition.workspace = true
-rust-version.workspace = true
 readme = "README.md"
 license = "BSD-3-Clause"
 repository = "https://github.com/lmaotrigine/dice-cli"
@@ -12,15 +11,16 @@ categories = ["game-dev", "math", "random"]
 
 [dependencies]
 clap = "4"
-dice = { git = "https://github.com/lmaotrigine/dice-rs", branch = "mistress" }
-rustyline = "17"
+dice = { git = "https://git.sr.ht/~lmaotrigine/dice", branch = "mistress" }
+rustyline = "19"
 libplatform = { path = "./libplatform" }
 libconfig = { path = "./libconfig" }
 aho-corasick = "1"
 anyhow = "1"
+ariadne = "0.6"
 
 [target.'cfg(all(target_env = "musl", target_pointer_width = "64"))'.dependencies]
-tikv-jemallocator = "0.6"
+tikv-jemallocator = "0.8"
 
 [[bin]]
 name = "d20"
@@ -31,7 +31,6 @@ resolver = "3"
 members = ["libconfig", "libplatform"]
 
 [workspace.package]
-rust-version = "1.93"
 edition = "2024"
 
 [profile.release]
